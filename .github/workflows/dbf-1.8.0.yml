@@ -1,0 +1,25 @@
+name: Publish DBF 1.8.0
+on:
+  push:
+    branches: [main]
+    paths: ['DBF/1.8.0/r7-dbf-1.8.0.zip']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'ikucherevsky/r7_plugin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish verified DBF packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          for file in r7-dbf-1.8.0.zip r7-dbf-import.plugin r7-dbf-menu.plugin README.md SHA256-DBF.txt; do
+            gh api "repos/$GH_REPO/contents/DBF/1.8.0/$file?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw+json" > "$file"
+          done
+          sha256sum --check SHA256-DBF.txt
+          unzip -t r7-dbf-1.8.0.zip
+          gh release create dbf-v1.8.0 --target "$GITHUB_SHA" --title "Импорт DBF в Р7-Офис 1.8.0" --notes-file README.md r7-dbf-1.8.0.zip r7-dbf-import.plugin r7-dbf-menu.plugin SHA256-DBF.txt
