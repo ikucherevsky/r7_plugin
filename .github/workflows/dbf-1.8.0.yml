@@ -2,7 +2,7 @@ name: Publish DBF 1.8.0
 on:
   push:
     branches: [main]
-    paths: ['DBF/1.8.0/r7-dbf-1.8.0.zip']
+    paths: ['.github/workflows/dbf-1.8.0.yml']
 permissions:
   contents: write
 jobs:
@@ -18,7 +18,7 @@ jobs:
         run: |
           set -eu
           for file in r7-dbf-1.8.0.zip r7-dbf-import.plugin r7-dbf-menu.plugin README.md SHA256-DBF.txt; do
-            gh api "repos/$GH_REPO/contents/DBF/1.8.0/$file?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw+json" > "$file"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GH_REPO/$GITHUB_SHA/DBF/1.8.0/$file" -o "$file"
           done
           sha256sum --check SHA256-DBF.txt
           unzip -t r7-dbf-1.8.0.zip
