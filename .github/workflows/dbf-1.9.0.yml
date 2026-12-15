@@ -1,0 +1,25 @@
+name: Publish DBF 1.9.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dbf-1.9.0.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'ikucherevsky/r7_plugin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish verified DBF packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          for file in r7-dbf-import.plugin README.md SHA256-DBF.txt; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GH_REPO/$GITHUB_SHA/DBF/1.9.0/$file" -o "$file"
+          done
+          sha256sum --check SHA256-DBF.txt
+          unzip -t r7-dbf-import.plugin
+          gh release create dbf-v1.9.0 --target "$GITHUB_SHA" --title "Импорт DBF в Р7-Офис 1.9.0" --notes-file README.md r7-dbf-import.plugin SHA256-DBF.txt
