@@ -1,0 +1,61 @@
+.r7-operation {
+  position: fixed;
+  z-index: 2147483600;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(320px, 85vw);
+  padding: 18px 22px 20px;
+  border-radius: 12px;
+  background: rgba(18,18,18,.76);
+  color: white;
+  font: 14px/20px sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.r7-operation > div {
+  margin-top: 12px;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255,255,255,.25);
+}
+.r7-operation > div::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: white;
+  animation: r7-travel 1.05s ease-in-out infinite alternate;
+}
+@keyframes r7-travel { from { transform: translateX(0) } to { transform: translateX(150%) } }
+@media (prefers-reduced-motion: reduce) {
+  .r7-operation > div::before { animation: none; width: 100%; opacity: .7 }
+}
+/* Сохраняем штатную блокировку ввода и скрываем только её содержимое. */
+html.r7-opening #viewport > .asc-loadmask-body,
+html.r7-operation-active #viewport > .asc-loadmask-body {
+  visibility: hidden !important;
+}
+body > .r7-operation {
+  animation: r7-appear 2s step-end;
+}
+@keyframes r7-appear { from { opacity: 0 } to { opacity: 1 } }
+
+/* Сохраняем доступное имя и резервный индикатор на случай сбоя Worker. */
+html.r7-meter .r7-operation { opacity: 0 !important; animation: none }
+html.r7-meter .r7-operation > div::before { animation: none }
+html.r7-operation-active body > .asc-loadmask-body { visibility: hidden !important }
+html.r7-options .r7-meter-canvas, html.r7-options .r7-operation { visibility: hidden }
+
+/* Р7 4.1 запускает анимацию до синхронного расчёта или вставки и
+   снимает её после отрисовки. Класс r7-operation-active живёт меньше.
+   Отключаем только отложенный индикатор при наличии панели плагина.
+   Соседний .asc-loadmask продолжает блокировать ввод. */
+body:has(> #r7-operation-progress) #viewport > .asc-loadmask-body.asc-loadmask-delayed {
+  animation: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}

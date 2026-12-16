@@ -1,0 +1,23 @@
+{
+  "name": "Ход операций",
+  "guid": "asc.{346D876A-92C5-4600-8565-AD5B980F803A}",
+  "version": "1.7.1",
+  "variations": [
+    {
+      "description": "Полоса выполнения операций",
+      "url": "index.html",
+      "EditorsSupport": [
+        "cell"
+      ],
+      "isSystem": true,
+      "isVisual": false,
+      "isViewer": true,
+      "initDataType": "none",
+      "buttons": [],
+      "icons": [
+        "icon.png",
+        "icon@2x.png"
+      ]
+    }
+  ]
+}
