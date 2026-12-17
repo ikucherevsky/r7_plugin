@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 from hashlib import sha256
-from launch import resources, base, launcher
+from launch import resources, base, launcher, current
 from instrument import instrument
 
 here = Path(__file__).resolve().parent
@@ -60,6 +60,25 @@ release170 = {
     'plugin/progress.css': 'a3e084435a3107246acfe63395e89e1b957037f363d82f28b2946af2bb45b6a5',
     'plugin/config.json': 'b5f429ff5b31eb0e9bb6d2be30a46bf5ca9a7b9d1b4e6fbf421c5fa1a30655a7',
 }
+release171 = {
+    'index.html': '1edae4469308d18d87d1a2606fbe66afe137fde00273b79520bc6c10b95a2449',
+    'plugin/config.json': '1e03eb8cf2a19869d8944f7595ef6f92a1e7d300d34246d8fa62648e6af66bb6',
+}
+legacy171 = {'index.html': '6d0ad09d5e6dc54f61b2bc25c20b2cf519662dbfb526695dd5b582b6ca3cfcc3'}
+release172 = {
+    'index.html': '57386860f32c0a9eb0591f3715352f687bcd857f3b786959e7f0379f843b4a17',
+    'plugin/config.json': '484ba5ce6f279d28128e7d6a25b54a7dbba92db2c103614da9a9d40405e32df2',
+}
+legacy172 = {'index.html': 'a77a9f6556d1883a46ad6fc0586d501ed12ba3e2456d59022229c2f183dcf13e'}
+release173 = {
+    'index.html': '6c7a95d2fabb4484905bca2c6a67a924f72774e6946c10ef642a02a9d632adf2',
+    'plugin/config.json': '82edc4e46b6cd6a5185e31470c7ef241d78b3be5ef0f4610e61f4fe3903cb5ca',
+}
+legacy173 = {'index.html': 'a717130b8eee5cf1e37e784865c5065cad83093b43d868a22d5ce86884403b52'}
+release174 = {
+    'index.html': 'ba166cdf0f8578ec23951c0a1a612e4edfb2ecd2268e195689f114eff3a93fa5',
+    'plugin/config.json': '3a5c311193eb067fced08e16a991ec548fab580eb695542c5c81b4b05c563399',
+}
 if any(p.is_symlink() for p in (plugin, target, desktop)):
     sys.exit('Обнаружена символическая ссылка. Установка отменена.')
 for name, checksum in resources.items():
@@ -83,7 +102,7 @@ with tempfile.TemporaryDirectory(dir=data) as temp:
     marker = '<div id="loading-mask" class="loadmask">'
     assert html.count(marker) == 1
     html = html.replace('</head>', '<style>' + css + '</style></head>')
-    (staged / page.name).write_text(html.replace(marker, '<script>' + script + '</script>' + marker))
+    (staged / page.name).write_text(html.replace(marker, ('<script data-r7-build="4051">' if resources == current else '<script>') + script + '</script>' + marker))
     shutil.copyfile(here / 'launch.py', staged / 'launch.py')
     source = (Path('/usr/share/applications') / standard).read_text()
     assert 'Exec=' + launcher + ' %U' in source
@@ -109,7 +128,7 @@ with tempfile.TemporaryDirectory(dir=data) as temp:
             digest = sha256(dest.read_bytes()).hexdigest()
             if digest == sha256(src.read_bytes()).hexdigest():
                 continue
-            if digest not in (previous.get(key), release12.get(key), release13.get(key), release131.get(key), release140.get(key), release150.get(key), release160.get(key), release161.get(key), release170.get(key)):
+            if digest not in (previous.get(key), release12.get(key), release13.get(key), release131.get(key), release140.get(key), release150.get(key), release160.get(key), release161.get(key), release170.get(key), release171.get(key), legacy171.get(key), release172.get(key), legacy172.get(key), release173.get(key), legacy173.get(key), release174.get(key)):
                 sys.exit(f'Неизвестная версия файла. Установка отменена. {dest}')
         replacements.append((src,dest,key))
     target.mkdir(exist_ok=True)

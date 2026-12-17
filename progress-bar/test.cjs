@@ -2,17 +2,22 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-let now = 0, tick, clear;
+let now = 0, tick, clear, overlays = 0;
 const frames = [], events = [];
 const ctx = {scale(){}, clearRect(){}, beginPath(){}, fill(){},
   roundRect(x,y,w,h) {
-    if (h===74) assert.equal(this.fillStyle,'rgba(18,18,18,.76)');
+    if (h===74) { overlays++; assert.equal(this.fillStyle,'rgba(18,18,18,.76)'); }
     if (h===4 && this.fillStyle==='#fff') frames.push([this.title,Math.round(w*100/276)]);
   },
   fillText(text){ assert.doesNotMatch(text,/[0-9%≈]/);this.title=text; }};
 const canvas = {style:{}, setAttribute(){}, transferControlToOffscreen(){return {getContext:()=>ctx};}};
 const window = {addEventListener(){}};
-const document = {body:{append(){}}, createElement:()=>canvas, querySelector:()=>({}),
+const modern = process.env.R7_BUILD === '4051';
+const listeners = new Map();
+const document = {hidden:false,
+  addEventListener(name,fn){listeners.set(name,fn);},
+  removeEventListener(name){listeners.delete(name);},
+  currentScript:{dataset:{r7Build:process.env.R7_BUILD}},body:{append(){}}, createElement:()=>canvas, querySelector:()=>({}),
   documentElement:{classList:{add(){},remove(){}}}};
 const performance = {now:()=>now,timeOrigin:0};
 const worker = {performance,setInterval(fn){tick=fn;return 1;},setTimeout(fn){clear=fn;return 2;},
@@ -39,18 +44,54 @@ function verify(title,success=true) {
   assert.equal(prev===100,success);
   clear?.(); frames.length=0;
 }
-for (const kind of ['open','copy','paste','calculate','csvOpen','csvSave','save','csvImport','undoPaste']) {
+// Известный долгий прогноз показывает подложку в том же сообщении.
+// Неизвестный объём и короткий прогноз не должны давать вспышку.
+op('open');
+assert.equal(events.at(-1).long,true);
+assert.equal(overlays,1);
+assert.equal(events.at(-1).kind,'open');
+assert.equal(events.at(-1).started,now);
+step(100);assert.ok(frames.length>0);
+op(null,true);verify('Открытие файла');
+for (const kind of ['copy','paste','calculate','csvOpen','csvSave','save','csvImport','undoPaste']) {
+  const before=overlays;
   op(kind);step(1999);op(null,true);
+  assert.equal(overlays,before,kind);
   assert.equal(frames.length,0,kind);
 }
 events.length=0;
 op('undoPaste');
 const restore=measure('undo',1700000);
-step(1000);restore(800000);step(999);restore(1700000);restore();
-assert.equal(frames.length,0);
-step(1);assert.equal(frames.length,1);step(500);
+step(1000);restore(800000);assert.ok(frames.length>0);
+step(999);restore(1700000);restore();step(1);step(500);
 assert.ok(frames.at(-1)[1]>frames[0][1]);
 measure('calc',1000)(500);op(null,true);verify('Отмена вставки');
+if (modern) {
+  // Две записи истории, в первой восстанавливается большой диапазон.
+  op('undoPaste');
+  const records = measure('undo',2);
+  const rows = measure('paste',5000,0,1,44);
+  assert.equal(typeof rows,'function');
+  step(1999);rows(2400);assert.ok(frames.length>0);
+  step(51);rows(2500);
+  const mid = frames.at(-1)[1];
+  assert.ok(mid>40 && mid<65);
+  step(1100);rows(4000);assert.ok(frames.at(-1)[1]>mid);
+  rows(5000);rows();records(2);records();
+  op(null,true);verify('Отмена вставки');
+}
+// Эталонный короткий прогноз. Данные SDK обновляются до показа,
+// первая отрисовка не начинает отсчёт заново при превышении порога.
+const hiddenCount=overlays;
+window.r7ImportRows=10000;
+op('csvImport');
+assert.equal(events.at(-1).long,false);
+const importRows=measure('paste',10000);
+step(1999);importRows(4500);assert.equal(frames.length,0);
+assert.equal(overlays,hiddenCount);
+step(1);assert.equal(overlays,hiddenCount+1);assert.ok(frames[0][1]>30 && frames[0][1]<90);
+step(400);importRows(6500);op(null,true);verify('Импорт CSV');
+delete window.r7ImportRows;
 op('open');step();
 const stream={cur:0,size:6,data:[0,1,1,3,1,2],GetCurPos(){return this.cur;},
   XlsbSkipRecord(){if(!this.cur)this.cur++;},XlsbReadRecordType(){return this.data[this.cur++];}};
@@ -94,10 +135,68 @@ const sample = new Uint8Array(1000000);
 for(let i=499;i<sample.length;i+=500)sample[i]=10;
 preview(6,{asc_getData:()=>sample});
 op('csvOpen');
-assert.ok(events.at(-1).ms>1420 && events.at(-1).ms<1470);
+assert.ok(modern ? events.at(-1).ms>1420 && events.at(-1).ms<1440 :
+  events.at(-1).ms>1420 && events.at(-1).ms<1470);
 step(300);step(20000);
 assert.ok(frames.at(-1)[1]<100);
 op(null,true);verify('Импорт CSV');
+if (modern) {
+  // При равном размере в байтах UTF-8 даёт меньше символов на листе.
+  function csvForecast(multibyte) {
+    op('open');
+    // Повторно используем зарегистрированный обработчик текущего документа.
+    const bytes = new Uint8Array(10000000);
+    if (multibyte) {
+      for (let i=0;i<32768;i+=2) {bytes[i]=0xd0; bytes[i+1]=0x90;}
+    } else bytes.fill(65,0,32768);
+    preview(6,{asc_getData:()=>bytes});
+    op('csvOpen');
+    const duration = events.at(-1).ms;
+    op(null,true);
+    return duration;
+  }
+  assert.ok(csvForecast(true)<csvForecast(false));
+  frames.length=0;clear?.();
+  // Чтение первой строки не должно сразу переводить полосу к 75 %.
+  op('csvOpen');
+  const read=measure('read',10000);
+  read(1);step(100);assert.ok(frames.at(-1)[1]<10);
+  read(9000);step(500);op(null,true);verify('Импорт CSV');
+
+  // Выбор параметров перед нативной записью. Повторный запуск
+  // после паузы не должен наследовать время ожидания.
+  const visibility=hidden=>{document.hidden=hidden;listeners.get('visibilitychange')();};
+  window.Asc.editor={documentFormat:'csv',wbModel:{getActiveWs:()=>({nRowsCount:12002,nColsCount:7})}};
+  op('csvSave');save();step(150);visibility(true);step(9000);
+  const frozen=frames.length;
+  assert.ok(frozen>0 && frames.at(-1)[1]<10);
+  step(5000);assert.equal(frames.length,frozen);
+  visibility(false);step(999);assert.ok(frames.length>frozen);
+  step(1);assert.ok(frames.at(-1)[1]>0 && frames.at(-1)[1]<60);
+  const firstFrame=frames.at(-1)[1];
+  step(1000);assert.ok(frames.at(-1)[1]>firstFrame);
+  step(10000);assert.ok(frames.at(-1)[1]<=96);
+  save(true);op(null);verify('Сохранение CSV');
+  op('csvSave');save();step(100);visibility(true);step(7000);
+  save(false);op(null);visibility(false);assert.ok(frames.every(x=>x[1]<100));frames.length=0;
+  // Ctrl+Shift+S из CSV вызывает asc_DownloadAs() без формата.
+  // В обоих диалогах время выбора не является временем конвертации.
+  for (const wait of [14000, 8000]) {
+    op('save');save();step(130);visibility(true);
+    const count=overlays;
+    step(wait);assert.equal(overlays,count);
+    visibility(false);step(32);
+    assert.ok(frames.at(-1)[1]>0 && frames.at(-1)[1]<12);
+    step(1000);assert.ok(frames.at(-1)[1]>12 && frames.at(-1)[1]<60);
+    step(10000);assert.ok(frames.at(-1)[1]<=96);
+    save(true);op(null);verify('Сохранение файла');
+  }
+  op('save');save();step(120);visibility(true);step(9000);
+  save(false);op(null);visibility(false);
+  assert.ok(frames.every(x=>x[1]<100));frames.length=0;
+  delete window.Asc.editor;
+}
+
 for(const kind of ['csvSave','save']) {
   op(kind);step();save();step(15000);save(false);op(null,false);
   verify(kind==='csvSave'?'Сохранение CSV':'Сохранение файла',false);
